@@ -64,8 +64,10 @@ async def read_patch(request: Request) -> np.ndarray:
                 found = f"{image.size[0]} x {image.size[1]} {image.mode}"
                 raise HTTPException(422, f"expected {PATCH} x {PATCH} RGB, got {found}")
             return np.array(image)
-    # A header claiming a huge image raises DecompressionBombError.
+    # A header claiming a huge image raises DecompressionBombError, and an empty
+    # colour profile IndexError.
     except (
+        IndexError,
         OSError,
         SyntaxError,
         ValueError,
@@ -99,6 +101,7 @@ def predict(
     features = embed_images(state.encoder, patch[None], *state.normalisation)
     fitted = state.fitted
     values = (features @ fitted["weights"] + fitted["intercept"])[0]
+    values = np.maximum(values, 0)  # ridge can go below zero; a log1p count cannot
     rows = zip(fitted["genes"], values, fitted["held_out_pearson"], strict=True)
     return Prediction(
         embedding=str(fitted["embedding"]),
