@@ -1,0 +1,3 @@
+# Keep generated and third-party files out of GitHub language statistics
+graphify-out/** linguist-generated
+.claude/skills/** linguist-vendored
