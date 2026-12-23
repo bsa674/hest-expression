@@ -1,0 +1,16 @@
+# Leading slash matters: a bare "data/" would also ignore src/hest_expression/data/
+/data/
+
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+.ipynb_checkpoints/
+dist/
+
+*.pt
+*.ckpt
+*.safetensors
+.env
+CLAUDE.local.md
+.claude/settings.local.json
