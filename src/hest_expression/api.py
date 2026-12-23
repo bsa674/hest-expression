@@ -64,7 +64,13 @@ async def read_patch(request: Request) -> np.ndarray:
                 found = f"{image.size[0]} x {image.size[1]} {image.mode}"
                 raise HTTPException(422, f"expected {PATCH} x {PATCH} RGB, got {found}")
             return np.array(image)
-    except (OSError, SyntaxError, ValueError) as error:
+    # A header claiming a huge image raises DecompressionBombError.
+    except (
+        OSError,
+        SyntaxError,
+        ValueError,
+        Image.DecompressionBombError,
+    ) as error:
         raise HTTPException(422, "body is not a readable PNG or JPEG") from error
 
 

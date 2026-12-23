@@ -1,4 +1,6 @@
 import io
+import struct
+import zlib
 
 import numpy as np
 import pytest
@@ -51,6 +53,12 @@ def test_prediction_matches_hand_calculation(client):
     assert blue["held_out_pearson"] is None
 
 
+def forge_size(png, side):
+    """A small PNG whose header claims side x side pixels."""
+    header = b"IHDR" + struct.pack(">II", side, side) + png[24:29]
+    return png[:12] + header + struct.pack(">I", zlib.crc32(header)) + png[33:]
+
+
 @pytest.mark.parametrize(
     ("body", "status"),
     [
@@ -60,6 +68,7 @@ def test_prediction_matches_hand_calculation(client):
         (encode(size=(512, 512)), 422),
         (encode(mode="L", colour=0), 422),
         (encode(kind="GIF"), 422),
+        (forge_size(encode(), 60_000), 422),
         (b"0" * 1_000_001, 413),
     ],
 )

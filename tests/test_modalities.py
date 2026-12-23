@@ -1,13 +1,16 @@
+import anndata as ad
 import numpy as np
 import pandas as pd
 import pytest
 from matplotlib.figure import Figure
 
+from hest_expression.data.loader import IDC_PATIENTS
 from hest_expression.metrics import per_gene_pearson
 from hest_expression.modalities import (
     leave_one_patient_out,
     moments,
     neighbour_means,
+    shared_genes,
 )
 from hest_expression.models.ridge import fit_ridge
 from hest_expression.plots import plot_modalities
@@ -86,6 +89,15 @@ def test_neighbours_are_adjacent_spots_without_the_spot_itself(rng):
         assert means[0, 0] == np.mean([1, 3, 4])
     else:
         assert means[0, 0] != np.mean([1, 3, 4])
+
+
+def test_shared_genes_leave_out_targets_and_controls(tmp_path):
+    (tmp_path / "adata").mkdir()
+    for i, slide_id in enumerate(IDC_PATIENTS):
+        names = ["TARGET", "B", "A", "BLANK_1", "NegControlProbe_1", f"ONLY{i}"]
+        slide = ad.AnnData(np.zeros((1, len(names))), var=pd.DataFrame(index=names))
+        slide.write_h5ad(tmp_path / "adata" / f"{slide_id}.h5ad")
+    assert shared_genes(tmp_path, ["TARGET"]) == ["A", "B"]
 
 
 def test_plot_shows_every_gene_for_every_input(tmp_path, monkeypatch):

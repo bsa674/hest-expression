@@ -17,7 +17,7 @@ Ridge regression on H-optimus-0 embeddings reaches a mean per-gene Pearson corre
 - **That expression levels are accurate.** Pearson correlation measures whether the model finds where a gene is high or low, not how much of it there is. In the map above, TACSTD2 is predicted too low across much of the tissue despite a correlation of 0.87.
 - **What the image models could do if trained for this task.** Both were used frozen, without fine-tuning.
 
-Part of the signal may also be cell density. A spot's total count over all other genes, which is measured rather than predicted, has a median correlation of 0.41 with each gene.
+Part of the signal may also be cell density. A spot's total count over all genes but the one in question, which is measured rather than predicted, has a median correlation of 0.41 with each gene.
 
 ## Results
 
@@ -41,7 +41,7 @@ A small neural network (one hidden layer) on Phikon embeddings scored 0.553 to 0
 
 The same patient-held-out ridge, with other inputs beside the H-optimus-0 embedding of the spot itself. "Neighbours" adds the mean over the adjacent spots, and "random spots" is its control: the mean over as many spots from anywhere on the slide. "RNA" is the measured expression of 230 other genes in the same spot. The 50 target genes are never inputs.
 
-| Input | Mean Pearson | Range over patients | With cell density removed |
+| Input | Mean Pearson | Range over patients | With total counts removed |
 |---|---|---|---|
 | H&E | 0.610 | 0.50 to 0.71 | 0.512 |
 | H&E + neighbours | 0.617 | 0.50 to 0.72 | 0.522 |
@@ -53,12 +53,12 @@ The same patient-held-out ridge, with other inputs beside the H-optimus-0 embedd
 
 ![Left: per-gene correlation for seven model inputs, with means from 0.610 for H&E to 0.715 for H&E, RNA and neighbours together. Right: with 5 to 50 measured genes, H&E plus RNA scores above H&E alone, which scores about the same as 50 genes without H&E.](reports/figures/modalities_h_optimus_0.png)
 
-- **Averaging the neighbours adds very little.** The gain is 0.007, and random spots already give 0.003. This tests only a plain average, not models that learn spatial structure.
+- **Averaging the neighbours adds very little.** The gain is 0.007, and random spots already give 0.003. Each image patch is slightly wider than the distance between spots, so it already shows a strip of its neighbours. This tests only a plain average, not models that learn spatial structure.
 - **RNA is the stronger input, and H&E adds a little to it.** Adding H&E raises the mean by 0.016, and by 0.005 to 0.022 in each patient.
 - **H&E helps most when few genes are measured.** With 5 random genes, RNA alone scores 0.43 and H&E with RNA 0.63. It takes about 50 random genes to match H&E alone.
-- **The signal is not only cell density.** The last column is the partial correlation given the spot's total count over all other genes. Every score drops by 0.07 to 0.10, and the order stays the same.
+- **The signal is not only total transcript count.** The last column is the partial correlation given the spot's log1p total count over all genes except the 50 targets, a proxy for cell density. Every score drops by 0.07 to 0.10, and the order stays the same. This removes only a linear effect.
 
-With four patients, differences of about 0.01 are weak evidence. RNA inputs come from the same measurement as the targets, so they share its technical effects, which H&E does not. The comparisons and settings were fixed before any result was seen, and the penalty and the weight of the added inputs were chosen without the test patient. That weight was sometimes chosen at the edge of its range (0.3 to 10), so a wider range could change the small differences.
+With four patients, differences of about 0.01 are weak evidence. RNA inputs come from the same measurement as the targets, so they share its technical effects, which H&E does not. The comparisons and settings were fixed before any result was seen, and the penalty and the weight of the added inputs were chosen without the test patient. That weight was often chosen at the edge of its range (0.3 to 10), and almost always at 10 for H&E with a small gene panel. Those scores may therefore be slightly low, and a wider range could change the small differences.
 
 ```bash
 uv run python -m hest_expression.modalities
@@ -99,7 +99,7 @@ uv sync
 nextflow run . --models phikon,h-optimus-0
 ```
 
-To skip embedding, add `--embeddings data/processed` to use the embeddings already saved there. Results go to `data/processed/nextflow`. CI runs the whole workflow on a small synthetic dataset; the results above were made with the separate commands.
+On Linux and WSL2 the locked environment installs the CPU version of PyTorch, so embedding there is slow, above all for H-optimus-0. It is faster to embed on Windows with an NVIDIA GPU first. To skip embedding, add `--embeddings data/processed` to use the embeddings already saved there. Results go to `data/processed/nextflow`. CI runs the whole workflow on a small synthetic dataset; the results above were made with the separate commands.
 
 ## Prediction API
 
@@ -155,7 +155,7 @@ reports/figures/
 
 ## Licence and terms
 
-The code is released under the [MIT licence](LICENSE), which does not cover the figures or the third-party tools in `.claude/skills/`, most of which carry their own licence files.
+The code is released under the [MIT licence](LICENSE), which does not cover the figures or the third-party tools in `.claude/skills/`, which carry their own licence files.
 
 No raw data or model weights are included in this repository. The figures are derived from HEST-Benchmark data, including one H&E image. They are shared under the same CC BY-NC-SA 4.0 terms. HEST-1k and HEST-Benchmark are released under CC BY-NC-SA 4.0, Phikon under Owkin's non-commercial licence, and H-optimus-0 under Apache 2.0.
 
