@@ -21,3 +21,6 @@ graphify-out/.graphify_*
 graphify-out/cache/
 graphify-out/cost.json
 graphify-out/20*/
+
+# Local only: it ships without a licence file
+.claude/skills/graphify/
