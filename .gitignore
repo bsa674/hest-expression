@@ -27,3 +27,5 @@ graphify-out/20*/
 
 # Generated from the dataset by hest_expression.export_viz
 /app/data.js
+
+.nextflow*

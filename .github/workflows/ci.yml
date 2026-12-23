@@ -19,3 +19,50 @@ jobs:
       - run: uv run --no-sync ruff format --check .
       # The test on real slides skips itself: CI never downloads the dataset.
       - run: uv run --no-sync pytest
+
+  # The whole workflow on a tiny random dataset, then the API in its container
+  # with the model that the workflow made. Downloads Phikon (330 MB), no HEST data.
+  pipeline:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      HF_HOME: ${{ github.workspace }}/../hf
+      NXF_VER: 26.10.9
+    steps:
+      - uses: actions/checkout@v7
+      - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          enable-cache: true
+      - run: uv sync --locked
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install Nextflow
+        run: |
+          curl -fsSL -o nextflow "https://github.com/nextflow-io/nextflow/releases/download/v$NXF_VER/nextflow"
+          chmod +x nextflow
+      - name: Run the workflow
+        run: |
+          uv run --no-sync python tests/make_synthetic.py ../IDC
+          ./nextflow run . --root "$(realpath ../IDC)" --outdir "$(realpath ..)/out"
+          ls -R ../out
+          test -s ../out/figures/tissue_map_phikon.png
+          test -s ../out/viewer-phikon/data.js
+      - name: Resuming repeats nothing
+        run: |
+          ./nextflow run . -resume --root "$(realpath ../IDC)" --outdir "$(realpath ..)/out" | tee resume.log
+          test "$(grep -c 'cached: 1' resume.log)" -ge 5
+      - name: Build the image
+        run: docker build -t hest-expression .
+      - name: Start the API and send it a patch
+        run: |
+          docker run -d --name api -p 8000:8000 -e HF_HUB_OFFLINE=1 \
+            -v "$(realpath ../out/model-phikon):/model:ro" -v "$(realpath ../hf):/cache:ro" \
+            hest-expression
+          curl -fsS --retry 30 --retry-delay 2 --retry-all-errors localhost:8000/health
+          uv run --no-sync python -c "from PIL import Image; Image.new('RGB', (224, 224), (200, 150, 190)).save('patch.png')"
+          curl -fsS --data-binary @patch.png -H "Content-Type: image/png" localhost:8000/predict | tee answer.json
+          test "$(jq '.genes | length' answer.json)" = 4
+      - if: failure()
+        run: docker logs api || true
