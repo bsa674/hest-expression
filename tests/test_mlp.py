@@ -6,7 +6,7 @@ from sklearn.preprocessing import StandardScaler
 
 from hest_expression.metrics import per_gene_pearson
 from hest_expression.models import mlp
-from hest_expression.plots import plot_ridge_against_mlp
+from hest_expression.plots import plot_comparison
 
 PATIENTS = np.repeat(["A", "B", "C"], [250, 200, 150])
 
@@ -72,7 +72,7 @@ def test_comparison_matches_genes_by_name_and_counts_undefined(tmp_path, monkeyp
     seeds = [ridge.assign(pearson=ridge["pearson"] + d)[::-1] for d in (0.1, 0.2, 0.3)]
     figures = []
     monkeypatch.setattr(Figure, "savefig", lambda fig, *_, **__: figures.append(fig))
-    plot_ridge_against_mlp(ridge, seeds, tmp_path / "x.png")
+    plot_comparison(ridge, seeds, ["ridge", "MLP"], tmp_path / "x.png")
     ax = figures[0].axes[0]
     dots = np.ma.filled(ax.collections[-1].get_offsets(), np.nan)
     np.testing.assert_allclose(dots[:2], [[0.1, 0.3], [0.5, 0.7]])

@@ -96,15 +96,16 @@ def summarise(results: pd.DataFrame, column: str) -> pd.DataFrame:
 def main() -> None:
     data = REPO / "data"
     parser = argparse.ArgumentParser(
-        description="Leave-one-patient-out evaluation on Phikon embeddings."
+        description="Leave-one-patient-out evaluation on frozen embeddings."
     )
     parser.add_argument("--model", choices=["ridge", "mlp"], default="ridge")
     parser.add_argument("--seed", type=int, default=0, help="no effect on ridge")
     parser.add_argument("--root", type=Path, default=data / "raw/hest-bench/IDC")
     parser.add_argument("--embeddings", type=Path, default=data / "processed/phikon")
-    parser.add_argument("--out", type=Path, help="default: processed/MODEL-phikon")
+    parser.add_argument("--out", type=Path, help="default: processed/MODEL-EMBEDDINGS")
     args = parser.parse_args()
-    out = args.out or data / f"processed/{args.model}-phikon"
+    name = f"{args.model}-{args.embeddings.name}"
+    out = args.out or data / "processed" / name
 
     slides = [load_slide(args.root, s) for s in IDC_PATIENTS]
     embeddings = [
@@ -132,7 +133,7 @@ def main() -> None:
         "embeddings": str(args.embeddings),
         "slides": list(IDC_PATIENTS),
     }
-    write_manifest(out, f"{args.model}-phikon-idc", config, args.seed)
+    write_manifest(out, f"{name}-idc", config, args.seed)
 
     print("Chosen settings per test slide (check for values at the edge of the grid):")
     print(results.groupby("test_slide", sort=False)[chosen].first().to_string())
