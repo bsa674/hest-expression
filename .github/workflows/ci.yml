@@ -51,8 +51,8 @@ jobs:
           test -s ../out/viewer-phikon/data.js
       - name: Resuming repeats nothing
         run: |
-          ./nextflow run . -resume --root "$(realpath ../IDC)" --outdir "$(realpath ..)/out" | tee resume.log
-          test "$(grep -c 'cached: 1' resume.log)" -ge 5
+          ./nextflow run . -resume -ansi-log false --root "$(realpath ../IDC)" --outdir "$(realpath ..)/out" | tee resume.log
+          test "$(grep -c "Cached process" resume.log)" -ge 5
       - name: Build the image
         run: docker build -t hest-expression .
       - name: Start the API and send it a patch
