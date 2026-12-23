@@ -99,13 +99,11 @@ def _ridge_path(
     xx, xy = scatter[np.ix_(x, x)], scatter[np.ix_(x, y)]
     sd = np.sqrt(np.diag(xx) / train.n)
     factor = scale / np.where(sd > 0, sd, 1)
-    values, vectors = np.linalg.eigh(xx * np.outer(factor, factor))
-    projected = vectors.T @ (xy * factor[:, None])
+    xx, xy = xx * np.outer(factor, factor), xy * factor[:, None]
+    # Solving once per alpha is much faster here than one eigendecomposition.
+    eye = np.eye(len(x))
     return np.stack(
-        [
-            factor[:, None] * (vectors @ (projected / (values + alpha)[:, None]))
-            for alpha in ALPHAS
-        ]
+        [factor[:, None] * np.linalg.solve(xx + a * eye, xy) for a in ALPHAS]
     )
 
 
