@@ -53,10 +53,23 @@ def test_prediction_matches_hand_calculation(client):
     assert blue["held_out_pearson"] is None
 
 
+def test_negative_prediction_is_reported_as_zero(client):
+    app.state.fitted["intercept"] = np.array([-9.0, 0])
+    red, blue = client.post("/predict", content=encode()).json()["genes"]
+    assert red["log1p_count"] == 0
+    assert blue["log1p_count"] == pytest.approx(0.6)
+
+
 def forge_size(png, side):
     """A small PNG whose header claims side x side pixels."""
     header = b"IHDR" + struct.pack(">II", side, side) + png[24:29]
     return png[:12] + header + struct.pack(">I", zlib.crc32(header)) + png[33:]
+
+
+def empty_profile(png):
+    """A PNG with an empty colour profile after its pixels."""
+    chunk = struct.pack(">I", 0) + b"iCCP" + struct.pack(">I", zlib.crc32(b"iCCP"))
+    return png[:-12] + chunk + png[-12:]
 
 
 @pytest.mark.parametrize(
@@ -69,6 +82,7 @@ def forge_size(png, side):
         (encode(mode="L", colour=0), 422),
         (encode(kind="GIF"), 422),
         (forge_size(encode(), 60_000), 422),
+        (empty_profile(encode()), 422),
         (b"0" * 1_000_001, 413),
     ],
 )

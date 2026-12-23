@@ -99,11 +99,11 @@ uv sync
 nextflow run . --models phikon,h-optimus-0
 ```
 
-On Linux and WSL2 the locked environment installs the CPU version of PyTorch, so embedding there is slow, above all for H-optimus-0. It is faster to embed on Windows with an NVIDIA GPU first. To skip embedding, add `--embeddings data/processed` to use the embeddings already saved there. Results go to `data/processed/nextflow`. CI runs the whole workflow on a small synthetic dataset; the results above were made with the separate commands.
+On Linux and WSL2 the locked environment installs the CPU version of PyTorch, so embedding there is slow, above all for H-optimus-0. It is faster to embed on Windows with an NVIDIA GPU first. To skip embedding, add `--embeddings data/processed` to use the embeddings already saved there. If WSL2 shares the project folder with Windows, first run `export UV_PROJECT_ENVIRONMENT=.venv-wsl` in the WSL2 shell, before `uv sync` and `nextflow run`. Otherwise `uv sync` may replace the Windows environment in `.venv` and its GPU version of PyTorch. Results go to `data/processed/nextflow`. CI runs the whole workflow on a small synthetic dataset; the results above were made with the separate commands.
 
 ## Prediction API
 
-The API takes one H&E patch and returns the predicted log1p count of each gene, with that gene's mean correlation in held-out patients. It is a research demo, not a diagnostic tool. First embed and evaluate with Phikon, then fit the final model on all four patients:
+The API takes one H&E patch and returns the predicted log1p count of each gene, with that gene's mean correlation in held-out patients. Predictions below zero are returned as zero. It is a research demo, not a diagnostic tool. First embed and evaluate with Phikon, then fit the final model on all four patients:
 
 ```bash
 uv run python -m hest_expression.export_model
