@@ -53,6 +53,14 @@ H-optimus-0 is a 4.5 GB download. Accept its terms on [Hugging Face](https://hug
 
 Results are written to `data/processed/ridge-h-optimus-0/per_gene.csv`. Each run also saves a manifest with its git commit, settings, seed and package versions.
 
+## Explore the results
+
+An interactive page shows the tissue beside measured and predicted expression for any of the 50 genes in any of the four patients. After the quickstart, build its data file and open `app/index.html` in a browser. It needs no server.
+
+```bash
+uv run python -m hest_expression.export_viz
+```
+
 ## Method
 
 The data are four Xenium samples from four patients, with expression grouped into spots and each spot paired with a 112 × 112 µm image patch. Each patch is turned into a vector by a frozen image model: Phikon (768 values) or H-optimus-0 (1,536 values, run in half precision). Ridge regression then predicts the log1p counts of all 50 genes. Splits are by patient, so no patient appears in both training and test data. The ridge penalty is chosen by leaving out one training patient at a time, never using the test patient. The metric is the Pearson correlation for each gene within each held-out patient.
@@ -72,7 +80,9 @@ src/hest_expression/
 ├── evaluate.py        # leave-one-patient-out evaluation
 ├── metrics.py         # per-gene Pearson correlation
 ├── manifest.py        # record of what produced each result
+├── export_viz.py      # data file for the interactive page
 └── plots.py
+app/                   # interactive page, plain HTML and JavaScript
 tests/
 reports/figures/
 ```

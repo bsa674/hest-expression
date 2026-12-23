@@ -24,3 +24,6 @@ graphify-out/20*/
 
 # Local only: it ships without a licence file
 .claude/skills/graphify/
+
+# Generated from the dataset by hest_expression.export_viz
+/app/data.js

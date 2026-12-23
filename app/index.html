@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gene expression from tissue images</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>Can a tissue image tell you which genes are active?</h1>
+  <p>Each dot is a spot of breast cancer tissue about a tenth of a millimetre wide. The model saw only the stained image of a patient it was never trained on, and predicted 50 genes at every spot.</p>
+</header>
+
+<form id="controls" onsubmit="return false">
+  <label>Patient <select id="slide"></select></label>
+  <label>Gene, best predicted first <select id="gene"></select></label>
+  <div class="group" role="group" aria-label="Jump to a gene">
+    <button type="button" data-rank="best">Best</button>
+    <button type="button" data-rank="middle">Middle</button>
+    <button type="button" data-rank="worst">Worst</button>
+  </div>
+  <div class="group" role="group" aria-label="Zoom the tissue">
+    <button type="button" data-zoom="2">Zoom in</button>
+    <button type="button" data-zoom="0.5">Zoom out</button>
+    <button type="button" data-zoom="0">Whole tissue</button>
+  </div>
+</form>
+
+<main>
+  <p id="verdict" aria-live="polite"></p>
+
+  <section id="maps" aria-label="Tissue maps">
+    <figure><figcaption>Stained tissue (H&amp;E)</figcaption><canvas id="tissue" role="img"></canvas></figure>
+    <figure><figcaption>Measured</figcaption><canvas id="measured" role="img"></canvas></figure>
+    <figure><figcaption>Predicted from the image</figcaption><canvas id="predicted" role="img"></canvas></figure>
+  </section>
+  <div id="under">
+    <p id="spot"></p>
+    <div id="scale"><span id="low"></span><i></i><span id="high"></span><span>log1p counts, same scale for both maps</span></div>
+  </div>
+
+  <section id="charts">
+    <figure>
+      <figcaption>Measured against predicted, one dot per spot</figcaption>
+      <p class="note">Correlation (r) asks whether the dots rise together. It ignores whether they sit on the line, so a gene can score well and still be predicted too low.</p>
+      <canvas id="scatter" role="img"></canvas>
+    </figure>
+    <figure>
+      <figcaption>Every gene in every patient</figcaption>
+      <p class="note">Each dot is one gene. Click one to see it on the tissue. <span class="item"><span class="key gene"></span><span id="keyname"></span></span> <span class="item"><span class="key ring"></span>same gene, using only the amount of other RNA in the spot</span></p>
+      <div id="strip"></div>
+    </figure>
+  </section>
+
+  <details>
+    <summary>How to read this</summary>
+    <ul>
+      <li><b>Correlation (r)</b> runs from 1 (measured and predicted rise and fall together perfectly) through 0 (no straight-line relationship) to -1 (the pattern is reversed).</li>
+      <li><b>log1p counts</b> are RNA molecules counted in a spot, put on a logarithmic scale so that a few very active spots do not hide the rest.</li>
+      <li><b>The ring</b> is a check on easy wins. Spots with more cells tend to hold more RNA of every kind. If the ring is close to the dot, much of the score could come from cell density. It uses measured RNA, so it is not a rival model.</li>
+      <li><b>These 50 genes are not typical.</b> The benchmark chose them for their high variance. Four patients with one cancer type cannot show that the result holds elsewhere.</li>
+    </ul>
+  </details>
+  <details>
+    <summary>All correlations as a table</summary>
+    <div class="scroll"><table id="table"></table></div>
+  </details>
+</main>
+<footer id="source"></footer>
+<script src="data.js"></script>
+<script src="main.js"></script>
+</body>
+</html>
