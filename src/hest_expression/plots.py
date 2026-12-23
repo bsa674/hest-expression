@@ -20,7 +20,9 @@ EXPRESSION = LinearSegmentedColormap.from_list(
 )
 
 
-def plot_per_gene_pearson(results: pd.DataFrame, path: Path) -> None:
+def plot_per_gene_pearson(
+    results: pd.DataFrame, path: Path, label: str = "Ridge on Phikon embeddings"
+) -> None:
     """One panel per held-out patient, one labelled row per gene, none left out."""
     genes = results.groupby("gene")["pearson"].median().sort_values().index
     rows = np.arange(len(genes))
@@ -71,7 +73,7 @@ def plot_per_gene_pearson(results: pd.DataFrame, path: Path) -> None:
     )
     fig.legend(
         [ridge_dots, reference_dots],
-        ["Ridge on Phikon embeddings", reference_label],
+        [label, reference_label],
         loc="outside upper left",
         frameon=False,
         fontsize=8.5,
@@ -249,6 +251,11 @@ def main() -> None:
         help="labels for --results and --against",
     )
     parser.add_argument(
+        "--label",
+        default="Ridge on Phikon embeddings",
+        help="legend text of the per-gene figure",
+    )
+    parser.add_argument(
         "--map", action="store_true", help="tissue map from the run in --results"
     )
     parser.add_argument("--root", type=Path, default=REPO / "data/raw/hest-bench/IDC")
@@ -263,7 +270,7 @@ def main() -> None:
         seeds = [pd.read_csv(path) for path in args.against]
         plot_comparison(results, seeds, args.names, args.out)
     else:
-        plot_per_gene_pearson(results, args.out)
+        plot_per_gene_pearson(results, args.out, args.label)
 
 
 if __name__ == "__main__":

@@ -74,6 +74,25 @@ def normalise(
 
 
 @torch.inference_mode()
+def embed_images(
+    model: torch.nn.Module,
+    images: np.ndarray,
+    mean: Sequence[float],
+    std: Sequence[float],
+) -> np.ndarray:
+    """CLS embedding of each image in one uint8 N x H x W x RGB batch."""
+    weight = next(model.parameters())
+    pixels = normalise(torch.from_numpy(images).to(weight.device), mean, std)
+    output = model(pixels.to(weight.dtype))
+    # timm returns the CLS embedding; transformers returns every token.
+    if not isinstance(output, torch.Tensor):
+        output = output.last_hidden_state[:, 0]
+    embeddings = output.float().cpu().numpy()
+    if not np.isfinite(embeddings).all():
+        raise ValueError("non-finite embeddings")
+    return embeddings
+
+
 def embed_patches(
     model: torch.nn.Module,
     patches_path: Path,
@@ -82,21 +101,13 @@ def embed_patches(
     std: Sequence[float],
 ) -> np.ndarray:
     """CLS embedding of every patch, in file order."""
-    weight = next(model.parameters())
-    batches = []
     with h5py.File(patches_path) as f:
-        for start in range(0, len(f["img"]), batch_size):
-            images = torch.from_numpy(f["img"][start : start + batch_size])
-            pixels = normalise(images.to(weight.device), mean, std).to(weight.dtype)
-            output = model(pixels)
-            # timm returns the CLS embedding; transformers returns every token.
-            if not isinstance(output, torch.Tensor):
-                output = output.last_hidden_state[:, 0]
-            batches.append(output.float().cpu().numpy())
-    embeddings = np.concatenate(batches)
-    if not np.isfinite(embeddings).all():
-        raise ValueError(f"non-finite embeddings from {patches_path}")
-    return embeddings
+        images = f["img"]
+        batches = [
+            embed_images(model, images[start : start + batch_size], mean, std)
+            for start in range(0, len(images), batch_size)
+        ]
+    return np.concatenate(batches)
 
 
 def main() -> None:
