@@ -1,0 +1,86 @@
+import argparse
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+from matplotlib.figure import Figure
+
+from hest_expression.manifest import REPO
+
+RIDGE, REFERENCE = "#257de0", "#f47230"
+INK, MUTED, GRID = "#191919", "#666666", "#e4e4e4"
+
+
+def plot_per_gene_pearson(results: pd.DataFrame, path: Path) -> None:
+    """One panel per held-out patient, one labelled row per gene, none left out."""
+    genes = results.groupby("gene")["pearson"].median().sort_values().index
+    rows = np.arange(len(genes))
+    folds = list(results.groupby("test_slide", sort=False))
+
+    size = (3.2 * len(folds) + 1, 0.19 * len(genes) + 2.4)
+    fig = Figure(figsize=size, layout="constrained")
+    axes = fig.subplots(1, len(folds), sharex=True, sharey=True, squeeze=False)[0]
+    for ax, (slide_id, fold) in zip(axes, folds, strict=True):
+        fold = fold.set_index("gene").loc[genes]
+        pearson, reference = fold["pearson"], fold["reference"]
+        ax.hlines(rows, pearson, reference, color=GRID, linewidth=1.5, zorder=1)
+        ax.axvline(0, color=MUTED, linewidth=0.8, zorder=1)
+        ax.axvline(pearson.median(), color=RIDGE, linewidth=1, linestyle="--", zorder=1)
+        ridge_dots = ax.scatter(pearson, rows, s=30, color=RIDGE, zorder=3)
+        reference_dots = ax.scatter(
+            reference, rows, s=60, facecolor="none", edgecolor=REFERENCE, zorder=4
+        )
+        for row in rows[pearson.isna()]:
+            ax.annotate(
+                "ridge undefined",
+                (0.99, row),
+                xycoords=("axes fraction", "data"),
+                ha="right",
+                va="center",
+                fontsize=6.5,
+                color=MUTED,
+            )
+        ax.set_title(
+            f"{fold['patient'].iloc[0]} ({slide_id})\n"
+            f"ridge median {pearson.median():.2f} (dashed), "
+            f"IQR {pearson.quantile(0.25):.2f} to {pearson.quantile(0.75):.2f}\n"
+            f"undefined: {pearson.isna().sum()} of {len(genes)} genes",
+            fontsize=8.5,
+            color=INK,
+            loc="left",
+        )
+        ax.set_xlabel("Pearson r on log1p counts", fontsize=8.5, color=MUTED)
+        ax.tick_params(length=0, labelsize=7.5, labelcolor=MUTED)
+        ax.spines[:].set_visible(False)
+        ax.grid(axis="x", color=GRID, linewidth=0.6)
+        ax.set_axisbelow(True)
+    axes[0].set_yticks(rows, genes)
+    axes[0].set_ylim(-0.8, len(genes) - 0.2)
+    reference_label = (
+        "Reference: total counts of the spot's other genes "
+        "(uses measured expression; depth diagnostic, not a predictor)"
+    )
+    fig.legend(
+        [ridge_dots, reference_dots],
+        ["Ridge on Phikon embeddings", reference_label],
+        loc="outside upper left",
+        frameon=False,
+        fontsize=8.5,
+        labelcolor=INK,
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=200)
+
+
+def main() -> None:
+    results = REPO / "data/processed/ridge-phikon/per_gene.csv"
+    figure = REPO / "reports/figures/ridge_phikon_per_gene.png"
+    parser = argparse.ArgumentParser(description="Plot per-gene ridge results.")
+    parser.add_argument("--results", type=Path, default=results)
+    parser.add_argument("--out", type=Path, default=figure)
+    args = parser.parse_args()
+    plot_per_gene_pearson(pd.read_csv(args.results), args.out)
+
+
+if __name__ == "__main__":
+    main()

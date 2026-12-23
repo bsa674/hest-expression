@@ -37,6 +37,7 @@ def test_expression_follows_patch_and_gene_order(tmp_path):
     slide = load_slide(tmp_path, "TENX99")
     assert slide.genes == ["G2", "G0"]
     np.testing.assert_allclose(slide.expression, np.log1p([[8, 6], [2, 0]]))
+    np.testing.assert_array_equal(slide.total_counts, [21, 3])  # G1 counts too
 
 
 @pytest.mark.parametrize(

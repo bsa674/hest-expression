@@ -27,6 +27,7 @@ class Slide:
     coords: np.ndarray  # (row, col) in full-resolution pixels
     genes: list[str]
     expression: np.ndarray  # log1p counts, spots x genes
+    total_counts: np.ndarray  # raw counts per spot over the full panel, not just genes
 
 
 def load_slide(root: Path, slide_id: str) -> Slide:
@@ -54,7 +55,8 @@ def load_slide(root: Path, slide_id: str) -> Slide:
         raise ValueError(f"{slide_id}: patch and spot positions disagree")
 
     counts = spots.to_df().to_numpy()
-    if (counts < 0).any() or (counts != np.round(counts)).any():
+    panel = adata[barcodes].to_df().to_numpy()  # every gene, including those in counts
+    if (panel < 0).any() or (panel != np.round(panel)).any():
         raise ValueError(f"{slide_id}: expected raw counts, got transformed values")
 
     return Slide(
@@ -65,4 +67,5 @@ def load_slide(root: Path, slide_id: str) -> Slide:
         coords=coords,
         genes=genes,
         expression=np.log1p(counts.astype(np.float32)),
+        total_counts=panel.sum(axis=1, dtype=np.float64),
     )
