@@ -69,3 +69,11 @@ def load_slide(root: Path, slide_id: str) -> Slide:
         expression=np.log1p(counts.astype(np.float32)),
         total_counts=panel.sum(axis=1, dtype=np.float64),
     )
+
+
+def load_tissue_image(root: Path, slide_id: str) -> tuple[np.ndarray, float]:
+    """Small H&E image of a slide, and its pixels per full-resolution pixel."""
+    adata = ad.read_h5ad(root / "adata" / f"{slide_id}.h5ad", backed="r")
+    spatial = adata.uns["spatial"]["ST"]
+    scale = spatial["scalefactors"]["tissue_downscaled_fullres_scalef"]
+    return spatial["images"]["downscaled_fullres"], float(scale)

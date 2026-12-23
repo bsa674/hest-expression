@@ -2,7 +2,9 @@
 
 Predicts spatial gene expression in breast cancer from H&E histology, using frozen pathology foundation models and the invasive ductal carcinoma (IDC) task of HEST-Benchmark.
 
-![Per-gene Pearson correlation in each of four held-out patients, Phikon against H-optimus-0. Most genes lie above the diagonal, so H-optimus-0 is better.](reports/figures/ridge_phikon_vs_h_optimus_0.png)
+![H&E image of a held-out breast cancer sample beside measured and predicted expression of three genes. Predictions follow the tissue structure for TACSTD2 and MS4A1, and fail for MUC6.](reports/figures/tissue_map_h_optimus_0.png)
+
+*One held-out patient, chosen by rule as the one closest to the average score, with that patient's best, median and worst genes.*
 
 Ridge regression on H-optimus-0 embeddings reaches a mean per-gene Pearson correlation of 0.61 in patients the model never saw, against 0.54 for Phikon embeddings. Of the 50 genes evaluated, 38 have a correlation above 0.5 when averaged over the four held-out patients, and 18 are above 0.5 in every patient.
 
@@ -10,6 +12,7 @@ Ridge regression on H-optimus-0 embeddings reaches a mean per-gene Pearson corre
 
 - **That most genes can be predicted from morphology.** The benchmark's 50 genes were chosen for their high variance across all its samples, so they say nothing about the rest of the transcriptome. Even among them, the four-patient average ranges from 0.10 (MUC6) to 0.90 (TACSTD2).
 - **That the result generalises.** This is four patients with one cancer type. Performance varies widely between them, with means from 0.50 to 0.71.
+- **That expression levels are accurate.** Pearson correlation measures whether the model finds where a gene is high or low, not how much of it there is. In the map above, TACSTD2 is predicted too low across much of the tissue despite a correlation of 0.87.
 - **What the image models could do if trained for this task.** Both were used frozen, without fine-tuning.
 
 Part of the signal may also be cell density. A spot's total count over all other genes, which is measured rather than predicted, has a median correlation of 0.41 with each gene.
@@ -25,6 +28,8 @@ Each patient is held out in turn. Values are Pearson correlations on log1p count
 | NCBI785 | 4,010 | 0.51 | 0.57 | 0.65 (0.43 to 0.71) | 0.07 to 0.87 |
 | NCBI783 | 3,005 | 0.64 | 0.71 | 0.78 (0.67 to 0.84) | 0.20 to 0.92 |
 | **Mean of four** | | **0.54** | **0.61** | | |
+
+![Per-gene Pearson correlation in each of four held-out patients, Phikon against H-optimus-0. Most genes lie above the diagonal, so H-optimus-0 is better.](reports/figures/ridge_phikon_vs_h_optimus_0.png)
 
 The HEST-1k paper reports 0.533 for Phikon and 0.598 for H-optimus-0 on this task, using PCA followed by ridge regression. The unrounded values here are 0.538 and 0.610, without PCA.
 
@@ -74,7 +79,7 @@ reports/figures/
 
 ## Data and model terms
 
-No data or model weights are included in this repository. HEST-1k and HEST-Benchmark are released under CC BY-NC-SA 4.0, Phikon under Owkin's non-commercial licence, and H-optimus-0 under Apache 2.0.
+No raw data or model weights are included in this repository. The figures are derived from HEST-Benchmark data, including one H&E image. HEST-1k and HEST-Benchmark are released under CC BY-NC-SA 4.0, Phikon under Owkin's non-commercial licence, and H-optimus-0 under Apache 2.0.
 
 ## Citation
 

@@ -124,10 +124,19 @@ def main() -> None:
             "learning_rates": mlp.LEARNING_RATES,
             "alphas": mlp.ALPHAS,
         }
-    results, _ = run_folds(slides, embeddings, fit, chosen)
+    results, models = run_folds(slides, embeddings, fit, chosen)
 
     out.mkdir(parents=True, exist_ok=True)
     results.to_csv(out / "per_gene.csv", index=False, na_rep="NaN")
+    for slide, features in zip(slides, embeddings, strict=True):
+        np.savez(
+            out / f"{slide.slide_id}.npz",
+            barcodes=slide.barcodes.astype(str),
+            coords=slide.coords,
+            genes=slide.genes,
+            measured=slide.expression,
+            predicted=models[slide.slide_id].predict(features).astype(np.float32),
+        )
     config |= {
         "root": str(args.root),
         "embeddings": str(args.embeddings),

@@ -1,15 +1,23 @@
 import argparse
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from pathlib import Path
 
 import numpy as np
 import pandas as pd
+from matplotlib.collections import EllipseCollection
+from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.figure import Figure
+from sklearn.neighbors import NearestNeighbors
 
+from hest_expression.data.loader import load_tissue_image
 from hest_expression.manifest import REPO
+from hest_expression.metrics import per_gene_pearson
 
 RIDGE, REFERENCE = "#257de0", "#f47230"
 INK, MUTED, GRID = "#191919", "#666666", "#e4e4e4"
+EXPRESSION = LinearSegmentedColormap.from_list(
+    "expression", ["#e2ecf8", RIDGE, "#08254d"]
+)
 
 
 def plot_per_gene_pearson(results: pd.DataFrame, path: Path) -> None:
@@ -132,6 +140,96 @@ def plot_comparison(
     fig.savefig(path, dpi=200)
 
 
+def choose_map(results: pd.DataFrame) -> tuple[str, list[str]]:
+    """Slide nearest the overall mean, and its best, median and worst genes.
+
+    A fixed rule, so that the example shown is not picked for looking good.
+    """
+    means = results.groupby("test_slide")["pearson"].mean()
+    slide_id = (means - means.mean()).abs().idxmin()
+    fold = results[results["test_slide"] == slide_id].dropna(subset="pearson")
+    genes = fold.sort_values("pearson", ascending=False)["gene"].tolist()
+    return slide_id, [genes[0], genes[len(genes) // 2], genes[-1]]
+
+
+def plot_tissue_map(
+    slide_id: str,
+    genes: Sequence[str],
+    spots: Mapping[str, np.ndarray],
+    image: np.ndarray,
+    scale: float,
+    path: Path,
+) -> None:
+    """H&E beside measured and predicted expression, one colour scale per gene."""
+    xy = spots["coords"][:, ::-1] * scale  # (row, col) to (x, y) in image pixels
+    columns = [list(spots["genes"]).index(g) for g in genes]
+    measured, predicted = (spots[k][:, columns] for k in ("measured", "predicted"))
+    pearson = per_gene_pearson(measured, predicted)
+    # Spots sit on a regular grid; circles one step wide just touch.
+    step = np.median(NearestNeighbors(n_neighbors=1).fit(xy).kneighbors()[0])
+    (left, top), (right, bottom) = xy.min(axis=0) - step, xy.max(axis=0) + step
+
+    n = len(genes) + 1
+    width = 3.0
+    height = width * (bottom - top) / (right - left)
+    fig = Figure(figsize=(width * n, 2 * height + 1.35), layout="constrained")
+    axes = fig.subplots(2, n)
+    for ax in axes.flat:
+        ax.set(xlim=(left, right), ylim=(bottom, top), aspect="equal")
+        ax.set_xticks([])
+        ax.set_yticks([])
+        ax.spines[:].set_visible(False)
+    axes[0, 0].imshow(image)
+    axes[0, 0].set(xlim=(left, right), ylim=(bottom, top))
+    axes[0, 0].set_title(f"H&E ({slide_id})", fontsize=9, color=INK, loc="left")
+    axes[1, 0].set_visible(False)
+    for j, gene in enumerate(genes):
+        low, high = np.percentile(measured[:, j], [1, 99])
+        for ax, values, kind in (
+            (axes[0, j + 1], measured[:, j], "measured"),
+            (axes[1, j + 1], predicted[:, j], "predicted"),
+        ):
+            dots = EllipseCollection(
+                step,
+                step,
+                0,
+                units="xy",
+                offsets=xy,
+                offset_transform=ax.transData,
+                array=values,
+                cmap=EXPRESSION,
+                clim=(low, high),
+                linewidth=0,
+            )
+            ax.add_collection(dots)
+            title = f"{gene}, {kind}"
+            if kind == "predicted":
+                title += f" (r = {pearson[j]:.2f})"
+            ax.set_title(title, fontsize=9, color=INK, loc="left")
+        bar = fig.colorbar(
+            dots,
+            ax=axes[1, j + 1],
+            location="bottom",
+            shrink=0.8,
+            aspect=30,
+            extend="both",
+        )
+        bar.set_label("log1p counts", fontsize=8, color=MUTED)
+        bar.ax.tick_params(length=0, labelsize=7.5, labelcolor=MUTED)
+        bar.outline.set_visible(False)
+    fig.suptitle(
+        "Predictions for a patient the model never saw. Chosen by rule: the patient "
+        "closest to the average score,\nand that patient's best, median and worst "
+        "genes. Each gene has one colour scale for measured and predicted.",
+        fontsize=9,
+        color=INK,
+        x=0.01,
+        ha="left",
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=200)
+
+
 def main() -> None:
     ridge = REPO / "data/processed/ridge-phikon/per_gene.csv"
     figure = REPO / "reports/figures/ridge_phikon_per_gene.png"
@@ -150,9 +248,18 @@ def main() -> None:
         default=["ridge", "MLP"],
         help="labels for --results and --against",
     )
+    parser.add_argument(
+        "--map", action="store_true", help="tissue map from the run in --results"
+    )
+    parser.add_argument("--root", type=Path, default=REPO / "data/raw/hest-bench/IDC")
     args = parser.parse_args()
     results = pd.read_csv(args.results)
-    if args.against:
+    if args.map:
+        slide_id, genes = choose_map(results)
+        with np.load(args.results.parent / f"{slide_id}.npz") as spots:
+            image, scale = load_tissue_image(args.root, slide_id)
+            plot_tissue_map(slide_id, genes, spots, image, scale, args.out)
+    elif args.against:
         seeds = [pd.read_csv(path) for path in args.against]
         plot_comparison(results, seeds, args.names, args.out)
     else:
