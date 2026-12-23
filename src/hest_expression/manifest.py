@@ -6,7 +6,7 @@ from importlib.metadata import version
 from pathlib import Path
 
 REPO = Path(__file__).parents[2]
-PACKAGES = ["anndata", "h5py", "numpy", "scikit-learn", "torch", "transformers"]
+PACKAGES = ["anndata", "h5py", "numpy", "scikit-learn", "timm", "torch", "transformers"]
 
 
 def _git(*args: str) -> str:
