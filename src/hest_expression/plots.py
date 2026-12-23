@@ -1,4 +1,5 @@
 import argparse
+from collections.abc import Sequence
 from pathlib import Path
 
 import numpy as np
@@ -72,14 +73,80 @@ def plot_per_gene_pearson(results: pd.DataFrame, path: Path) -> None:
     fig.savefig(path, dpi=200)
 
 
+def plot_ridge_against_mlp(
+    ridge: pd.DataFrame, mlp_seeds: Sequence[pd.DataFrame], path: Path
+) -> None:
+    """One panel per held-out patient, one dot per gene, bars spanning MLP seeds."""
+    seeds = pd.concat(mlp_seeds).groupby(["test_slide", "gene"])["pearson"]
+    spread = seeds.agg(["min", "median", "max"])
+    folds = list(ridge.groupby("test_slide", sort=False))
+
+    fig = Figure(figsize=(3.2 * len(folds) + 0.6, 4.4), layout="constrained")
+    axes = fig.subplots(1, len(folds), sharex=True, sharey=True, squeeze=False)[0]
+    for ax, (slide_id, fold) in zip(axes, folds, strict=True):
+        x = fold.set_index("gene")["pearson"]
+        y = spread.loc[slide_id].loc[x.index]
+        ax.axline((0, 0), slope=1, color=MUTED, linewidth=0.8, zorder=1)
+        ax.vlines(x, y["min"], y["max"], color=RIDGE, linewidth=1, alpha=0.5, zorder=2)
+        ax.scatter(
+            x,
+            y["median"],
+            s=30,
+            color=RIDGE,
+            edgecolor="white",
+            linewidth=0.6,
+            zorder=3,
+        )
+        defined = x.notna() & y["median"].notna()
+        better = (y["median"] > x)[defined].sum()
+        ax.set_title(
+            f"{fold['patient'].iloc[0]} ({slide_id})\n"
+            f"median r: ridge {x.median():.2f}, MLP {y['median'].median():.2f}\n"
+            f"MLP higher in {better} of {defined.sum()} genes\n"
+            f"not shown, undefined: {(~defined).sum()} of {len(x)}",
+            fontsize=8.5,
+            color=INK,
+            loc="left",
+        )
+        ax.set_xlabel("Ridge, Pearson r", fontsize=8.5, color=MUTED)
+        ax.set_aspect("equal")
+        ax.tick_params(length=0, labelsize=7.5, labelcolor=MUTED)
+        ax.spines[:].set_visible(False)
+        ax.grid(color=GRID, linewidth=0.6)
+        ax.set_axisbelow(True)
+    axes[0].set_ylabel("MLP, Pearson r", fontsize=8.5, color=MUTED)
+    fig.suptitle(
+        "Each dot is one gene in one held-out patient, on log1p counts. "
+        f"MLP: median and range of {len(mlp_seeds)} seeds. "
+        "Above the diagonal, the MLP is better.",
+        fontsize=8.5,
+        color=INK,
+        x=0.01,
+        ha="left",
+    )
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=200)
+
+
 def main() -> None:
-    results = REPO / "data/processed/ridge-phikon/per_gene.csv"
+    ridge = REPO / "data/processed/ridge-phikon/per_gene.csv"
     figure = REPO / "reports/figures/ridge_phikon_per_gene.png"
     parser = argparse.ArgumentParser(description="Plot per-gene ridge results.")
-    parser.add_argument("--results", type=Path, default=results)
+    parser.add_argument("--results", type=Path, default=ridge)
     parser.add_argument("--out", type=Path, default=figure)
+    parser.add_argument(
+        "--mlp",
+        type=Path,
+        nargs="+",
+        help="MLP per_gene.csv, one per seed: plot --results against these instead",
+    )
     args = parser.parse_args()
-    plot_per_gene_pearson(pd.read_csv(args.results), args.out)
+    results = pd.read_csv(args.results)
+    if args.mlp:
+        mlp_seeds = [pd.read_csv(path) for path in args.mlp]
+        plot_ridge_against_mlp(results, mlp_seeds, args.out)
+    else:
+        plot_per_gene_pearson(results, args.out)
 
 
 if __name__ == "__main__":

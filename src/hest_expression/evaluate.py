@@ -1,5 +1,6 @@
 import argparse
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -10,6 +11,7 @@ from hest_expression.data.loader import IDC_PATIENTS, Slide, load_slide
 from hest_expression.data.splits import patient_folds
 from hest_expression.manifest import REPO, write_manifest
 from hest_expression.metrics import per_gene_pearson
+from hest_expression.models import mlp
 from hest_expression.models.ridge import ALPHAS, fit_ridge
 
 
@@ -36,9 +38,15 @@ def depth_reference(slide: Slide) -> np.ndarray:
 
 
 def run_folds(
-    slides: Sequence[Slide], embeddings: Sequence[np.ndarray]
+    slides: Sequence[Slide],
+    embeddings: Sequence[np.ndarray],
+    fit: Callable[..., Pipeline] = fit_ridge,
+    chosen: Sequence[str] = ("alpha",),
 ) -> tuple[pd.DataFrame, dict[str, Pipeline]]:
-    """Leave one patient out. Return per-gene results and models by test slide."""
+    """Leave one patient out. Return per-gene results and models by test slide.
+
+    `chosen` names the attributes of the fitted model to record per fold.
+    """
     n_spots = [len(s.expression) for s in slides]
     slide_ids = np.repeat([s.slide_id for s in slides], n_spots)
     patients = np.repeat([s.patient_id for s in slides], n_spots)
@@ -51,7 +59,7 @@ def run_folds(
         # Fails if a patient has two slides, which would need a per-patient metric.
         (slide_id,) = set(slide_ids[test].tolist())
         slide = by_id[slide_id]
-        model = fit_ridge(features[train], targets[train], patients[train])
+        model = fit(features[train], targets[train], patients[train])
         models[slide_id] = model
         pearson = per_gene_pearson(targets[test], model.predict(features[test]))
         fold = {
@@ -60,7 +68,7 @@ def run_folds(
             "patient": slide.patient_id,
             "pearson": pearson,
             "reference": depth_reference(slide),
-            "alpha": model[-1].alpha,
+            **{name: getattr(model[-1], name) for name in chosen},
         }
         results.append(pd.DataFrame(fold))
     return pd.concat(results, ignore_index=True), models
@@ -88,36 +96,47 @@ def summarise(results: pd.DataFrame, column: str) -> pd.DataFrame:
 def main() -> None:
     data = REPO / "data"
     parser = argparse.ArgumentParser(
-        description="Leave-one-patient-out ridge on Phikon embeddings."
+        description="Leave-one-patient-out evaluation on Phikon embeddings."
     )
+    parser.add_argument("--model", choices=["ridge", "mlp"], default="ridge")
+    parser.add_argument("--seed", type=int, default=0, help="no effect on ridge")
     parser.add_argument("--root", type=Path, default=data / "raw/hest-bench/IDC")
     parser.add_argument("--embeddings", type=Path, default=data / "processed/phikon")
-    parser.add_argument("--out", type=Path, default=data / "processed/ridge-phikon")
+    parser.add_argument("--out", type=Path, help="default: processed/MODEL-phikon")
     args = parser.parse_args()
+    out = args.out or data / f"processed/{args.model}-phikon"
 
     slides = [load_slide(args.root, s) for s in IDC_PATIENTS]
     embeddings = [
         load_embeddings(args.embeddings / f"{s.slide_id}.npz", s) for s in slides
     ]
-    results, models = run_folds(slides, embeddings)
+    if args.model == "ridge":
+        fit, chosen = fit_ridge, ["alpha"]
+        config = {"alphas": ALPHAS.tolist()}
+    else:
+        fit = partial(mlp.fit_mlp, seed=args.seed)
+        chosen = ["learning_rate_init", "alpha", "n_iter_"]
+        config = {
+            "hidden": mlp.HIDDEN,
+            "batch": mlp.BATCH,
+            "max_epochs": mlp.MAX_EPOCHS,
+            "learning_rates": mlp.LEARNING_RATES,
+            "alphas": mlp.ALPHAS,
+        }
+    results, _ = run_folds(slides, embeddings, fit, chosen)
 
-    args.out.mkdir(parents=True, exist_ok=True)
-    results.to_csv(args.out / "per_gene.csv", index=False, na_rep="NaN")
-    seed = 0  # nothing here draws random numbers; recorded for the manifest
-    config = {
-        "alphas": ALPHAS.tolist(),
+    out.mkdir(parents=True, exist_ok=True)
+    results.to_csv(out / "per_gene.csv", index=False, na_rep="NaN")
+    config |= {
         "root": str(args.root),
         "embeddings": str(args.embeddings),
         "slides": list(IDC_PATIENTS),
     }
-    write_manifest(args.out, "ridge-phikon-idc", config, seed)
+    write_manifest(out, f"{args.model}-phikon-idc", config, args.seed)
 
-    print("Chosen alpha per test slide:")
-    for slide_id, model in models.items():
-        alpha = model[-1].alpha
-        edge = " (edge of grid)" if alpha in (ALPHAS[0], ALPHAS[-1]) else ""
-        print(f"  {slide_id}: {alpha:.3g}{edge}")
-    print("\nRidge: per-gene Pearson on log1p counts, within each test patient")
+    print("Chosen settings per test slide (check for values at the edge of the grid):")
+    print(results.groupby("test_slide", sort=False)[chosen].first().to_string())
+    print(f"\n{args.model}: per-gene Pearson on log1p counts, within each test patient")
     print(summarise(results, "pearson").round(3).to_string())
     print("\nReference: Pearson with total counts of all other genes in the spot.")
     print("Uses measured test expression: a depth diagnostic, not a predictor.")
