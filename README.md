@@ -1,5 +1,7 @@
 # hest-expression
 
+[![CI](https://github.com/bsa674/hest-expression/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/bsa674/hest-expression/actions/workflows/ci.yml)
+
 Predicts spatial gene expression in breast cancer from H&E histology, using frozen pathology foundation models and the invasive ductal carcinoma (IDC) task of HEST-Benchmark.
 
 ![H&E image of a held-out breast cancer sample beside measured and predicted expression of three genes. Predictions follow the tissue structure for TACSTD2 and MS4A1, and fail for MUC6.](reports/figures/tissue_map_h_optimus_0.png)
@@ -77,9 +79,11 @@ reports/figures/
 
 </details>
 
-## Data and model terms
+## Licence and terms
 
-No raw data or model weights are included in this repository. The figures are derived from HEST-Benchmark data, including one H&E image. HEST-1k and HEST-Benchmark are released under CC BY-NC-SA 4.0, Phikon under Owkin's non-commercial licence, and H-optimus-0 under Apache 2.0.
+The code is released under the [MIT licence](LICENSE), which does not cover the figures or the third-party tools in `.claude/skills/`, most of which carry their own licence files.
+
+No raw data or model weights are included in this repository. The figures are derived from HEST-Benchmark data, including one H&E image. They are shared under the same CC BY-NC-SA 4.0 terms. HEST-1k and HEST-Benchmark are released under CC BY-NC-SA 4.0, Phikon under Owkin's non-commercial licence, and H-optimus-0 under Apache 2.0.
 
 ## Citation
 
