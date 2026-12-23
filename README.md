@@ -1,0 +1,83 @@
+# hest-expression
+
+Predicts spatial gene expression in breast cancer from H&E histology, using frozen pathology foundation models and the invasive ductal carcinoma (IDC) task of HEST-Benchmark.
+
+![Per-gene Pearson correlation in each of four held-out patients, Phikon against H-optimus-0. Most genes lie above the diagonal, so H-optimus-0 is better.](reports/figures/ridge_phikon_vs_h_optimus_0.png)
+
+Ridge regression on H-optimus-0 embeddings reaches a mean per-gene Pearson correlation of 0.61 in patients the model never saw, against 0.54 for Phikon embeddings. Of the 50 genes evaluated, 38 have a correlation above 0.5 when averaged over the four held-out patients, and 18 are above 0.5 in every patient.
+
+## What this does not show
+
+- **That most genes can be predicted from morphology.** The benchmark's 50 genes were chosen for their high variance across all its samples, so they say nothing about the rest of the transcriptome. Even among them, the four-patient average ranges from 0.10 (MUC6) to 0.90 (TACSTD2).
+- **That the result generalises.** This is four patients with one cancer type. Performance varies widely between them, with means from 0.50 to 0.71.
+- **What the image models could do if trained for this task.** Both were used frozen, without fine-tuning.
+
+Part of the signal may also be cell density. A spot's total count over all other genes, which is measured rather than predicted, has a median correlation of 0.41 with each gene.
+
+## Results
+
+Each patient is held out in turn. Values are Pearson correlations on log1p counts across the spots of the held-out patient, summarised over all 50 genes.
+
+| Held-out sample | Spots | Phikon mean | H-optimus-0 mean | H-optimus-0 median (IQR) | H-optimus-0 range |
+|---|---|---|---|---|---|
+| TENX99 | 20,761 | 0.43 | 0.50 | 0.47 (0.33 to 0.69) | -0.05 to 0.91 |
+| TENX95 | 7,760 | 0.57 | 0.66 | 0.71 (0.59 to 0.81) | -0.07 to 0.92 |
+| NCBI785 | 4,010 | 0.51 | 0.57 | 0.65 (0.43 to 0.71) | 0.07 to 0.87 |
+| NCBI783 | 3,005 | 0.64 | 0.71 | 0.78 (0.67 to 0.84) | 0.20 to 0.92 |
+| **Mean of four** | | **0.54** | **0.61** | | |
+
+The HEST-1k paper reports 0.533 for Phikon and 0.598 for H-optimus-0 on this task, using PCA followed by ridge regression. The unrounded values here are 0.538 and 0.610, without PCA.
+
+A small neural network (one hidden layer) on Phikon embeddings scored 0.553 to 0.558 across three seeds, a small gain over ridge that did not appear in every patient. Its chosen settings were at the limits of the search grid, so it was not fully tuned.
+
+## Quickstart
+
+Requires [uv](https://docs.astral.sh/uv/). The data is a 5.6 GB download.
+
+```bash
+uv sync
+uv run pytest
+uv run hf download MahmoodLab/hest-bench --repo-type dataset --include "IDC/*" --local-dir data/raw/hest-bench
+uv run python -m hest_expression.embed --model h-optimus-0 --batch-size 16
+uv run python -m hest_expression.evaluate --embeddings data/processed/h-optimus-0
+```
+
+H-optimus-0 is a 4.5 GB download. Accept its terms on [Hugging Face](https://huggingface.co/bioptimus/H-optimus-0) and run `uv run hf auth login` first. Embedding took about 25 minutes on a 6 GB laptop GPU. For Phikon, use `--model phikon` and `--embeddings data/processed/phikon`.
+
+Results are written to `data/processed/ridge-h-optimus-0/per_gene.csv`. Each run also saves a manifest with its git commit, settings, seed and package versions.
+
+## Method
+
+The data are four Xenium samples from four patients, with expression grouped into spots and each spot paired with a 112 × 112 µm image patch. Each patch is turned into a vector by a frozen image model: Phikon (768 values) or H-optimus-0 (1,536 values, run in half precision). Ridge regression then predicts the log1p counts of all 50 genes. Splits are by patient, so no patient appears in both training and test data. The ridge penalty is chosen by leaving out one training patient at a time, never using the test patient. The metric is the Pearson correlation for each gene within each held-out patient.
+
+<details>
+<summary>Repository layout</summary>
+
+```text
+src/hest_expression/
+├── data/
+│   ├── loader.py      # joins image patches to expression by barcode
+│   └── splits.py      # patient-disjoint folds
+├── models/
+│   ├── ridge.py
+│   └── mlp.py
+├── embed.py           # image patches to embeddings
+├── evaluate.py        # leave-one-patient-out evaluation
+├── metrics.py         # per-gene Pearson correlation
+├── manifest.py        # record of what produced each result
+└── plots.py
+tests/
+reports/figures/
+```
+
+</details>
+
+## Data and model terms
+
+No data or model weights are included in this repository. HEST-1k and HEST-Benchmark are released under CC BY-NC-SA 4.0, Phikon under Owkin's non-commercial licence, and H-optimus-0 under Apache 2.0.
+
+## Citation
+
+- **HEST-1k and HEST-Benchmark:** Jaume et al. [HEST-1k: A Dataset for Spatial Transcriptomics and Histology Image Analysis](https://arxiv.org/abs/2406.16192). NeurIPS 2024. [Code](https://github.com/mahmoodlab/HEST).
+- **Phikon:** Filiot et al. [Scaling Self-Supervised Learning for Histopathology with Masked Image Modeling](https://doi.org/10.1101/2023.07.21.23292757). medRxiv 2023.
+- **H-optimus-0:** Saillard et al. [H-optimus-0](https://github.com/bioptimus/releases/tree/main/models/h-optimus/v0). Bioptimus, 2024.
