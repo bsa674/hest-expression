@@ -37,6 +37,35 @@ The HEST-1k paper reports 0.533 for Phikon and 0.598 for H-optimus-0 on this tas
 
 A small neural network (one hidden layer) on Phikon embeddings scored 0.553 to 0.558 across three seeds, a small gain over ridge that did not appear in every patient. Its chosen settings were at the limits of the search grid, so it was not fully tuned.
 
+## Does tissue context or RNA help?
+
+The same patient-held-out ridge, with other inputs beside the H-optimus-0 embedding of the spot itself. "Neighbours" adds the mean over the adjacent spots, and "random spots" is its control: the mean over as many spots from anywhere on the slide. "RNA" is the measured expression of 230 other genes in the same spot. The 50 target genes are never inputs.
+
+| Input | Mean Pearson | Range over patients | With cell density removed |
+|---|---|---|---|
+| H&E | 0.610 | 0.50 to 0.71 | 0.512 |
+| H&E + neighbours | 0.617 | 0.50 to 0.72 | 0.522 |
+| H&E + random spots | 0.613 | 0.50 to 0.72 | 0.517 |
+| RNA | 0.697 | 0.57 to 0.78 | 0.620 |
+| RNA + neighbours | 0.705 | 0.58 to 0.79 | 0.631 |
+| H&E + RNA | 0.713 | 0.59 to 0.80 | 0.638 |
+| H&E + RNA + neighbours | 0.715 | 0.59 to 0.80 | 0.642 |
+
+![Left: per-gene correlation for seven model inputs, with means from 0.610 for H&E to 0.715 for H&E, RNA and neighbours together. Right: with 5 to 50 measured genes, H&E plus RNA scores above H&E alone, which scores about the same as 50 genes without H&E.](reports/figures/modalities_h_optimus_0.png)
+
+- **Averaging the neighbours adds very little.** The gain is 0.007, and random spots already give 0.003. This tests only a plain average, not models that learn spatial structure.
+- **RNA is the stronger input, and H&E adds a little to it.** Adding H&E raises the mean by 0.016, and by 0.005 to 0.022 in each patient.
+- **H&E helps most when few genes are measured.** With 5 random genes, RNA alone scores 0.43 and H&E with RNA 0.63. It takes about 50 random genes to match H&E alone.
+- **The signal is not only cell density.** The last column is the partial correlation given the spot's total count over all other genes. Every score drops by 0.07 to 0.10, and the order stays the same.
+
+With four patients, differences of about 0.01 are weak evidence. RNA inputs come from the same measurement as the targets, so they share its technical effects, which H&E does not. The comparisons and settings were fixed before any result was seen, and the penalty and the weight of the added inputs were chosen without the test patient. That weight was sometimes chosen at the edge of its range (0.3 to 10), so a wider range could change the small differences.
+
+```bash
+uv run python -m hest_expression.modalities
+```
+
+This takes about 40 minutes on a laptop CPU, and needs the H-optimus-0 embeddings from the quickstart.
+
 ## Quickstart
 
 Requires [uv](https://docs.astral.sh/uv/). The data is a 5.6 GB download.
@@ -61,6 +90,36 @@ An interactive page shows the tissue beside measured and predicted expression fo
 uv run python -m hest_expression.export_viz
 ```
 
+## Run everything with Nextflow
+
+[main.nf](main.nf) runs embedding, evaluation, figures, the interactive page and the model for the API as one workflow, and `-resume` repeats only what changed. It needs Linux, macOS or WSL2, with [Nextflow](https://www.nextflow.io/docs/latest/install.html) 26.04 or later, and the dataset from the quickstart.
+
+```bash
+uv sync
+nextflow run . --models phikon,h-optimus-0
+```
+
+To skip embedding, add `--embeddings data/processed` to use the embeddings already saved there. Results go to `data/processed/nextflow`. CI runs the whole workflow on a small synthetic dataset; the results above were made with the separate commands.
+
+## Prediction API
+
+The API takes one H&E patch and returns the predicted log1p count of each gene, with that gene's mean correlation in held-out patients. It is a research demo, not a diagnostic tool. First embed and evaluate with Phikon, then fit the final model on all four patients:
+
+```bash
+uv run python -m hest_expression.export_model
+uv run uvicorn hest_expression.api:app
+curl --data-binary @patch.png -H "Content-Type: image/png" localhost:8000/predict
+```
+
+The patch must be a 224 × 224 pixel RGB image, PNG or JPEG, covering 112 × 112 µm as in HEST. To run it in Docker instead of `uvicorn`:
+
+```bash
+docker build -t hest-expression .
+docker run -p 8000:8000 -v "$PWD/data/processed/model-phikon:/model:ro" hest-expression
+```
+
+The fitted model is not part of the image or this repository, because it is derived from the dataset. Phikon is downloaded when the container starts.
+
 ## Method
 
 The data are four Xenium samples from four patients, with expression grouped into spots and each spot paired with a 112 × 112 µm image patch. Each patch is turned into a vector by a frozen image model: Phikon (768 values) or H-optimus-0 (1,536 values, run in half precision). Ridge regression then predicts the log1p counts of all 50 genes. Splits are by patient, so no patient appears in both training and test data. The ridge penalty is chosen by leaving out one training patient at a time, never using the test patient. The metric is the Pearson correlation for each gene within each held-out patient.
@@ -80,8 +139,13 @@ src/hest_expression/
 ├── evaluate.py        # leave-one-patient-out evaluation
 ├── metrics.py         # per-gene Pearson correlation
 ├── manifest.py        # record of what produced each result
+├── modalities.py      # tissue context and RNA beside H&E
 ├── export_viz.py      # data file for the interactive page
+├── export_model.py    # final model for the API
+├── api.py             # prediction API
 └── plots.py
+main.nf                # Nextflow workflow
+Dockerfile             # prediction API
 app/                   # interactive page, plain HTML and JavaScript
 tests/
 reports/figures/

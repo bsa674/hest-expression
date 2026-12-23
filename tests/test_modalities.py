@@ -1,6 +1,7 @@
 import numpy as np
 import pandas as pd
 import pytest
+from matplotlib.figure import Figure
 
 from hest_expression.metrics import per_gene_pearson
 from hest_expression.modalities import (
@@ -9,6 +10,7 @@ from hest_expression.modalities import (
     neighbour_means,
 )
 from hest_expression.models.ridge import fit_ridge
+from hest_expression.plots import plot_modalities
 
 N_X = 6
 
@@ -84,3 +86,21 @@ def test_neighbours_are_adjacent_spots_without_the_spot_itself(rng):
         assert means[0, 0] == np.mean([1, 3, 4])
     else:
         assert means[0, 0] != np.mean([1, 3, 4])
+
+
+def test_plot_shows_every_gene_for_every_input(tmp_path, monkeypatch):
+    genes = [f"G{i}" for i in range(6)]
+    rows = [
+        (features, panel, seed, patient, gene, 0.5)
+        for features in ("H&E", "RNA", "H&E + RNA")
+        for panel, seed in ((0, 0), (5, 0), (5, 1))
+        for patient in ("a", "b")
+        for gene in genes
+        if features != "H&E" or panel == 0
+    ]
+    columns = ["features", "panel", "seed", "patient", "gene", "pearson"]
+    saved = []
+    monkeypatch.setattr(Figure, "savefig", lambda fig, *_, **__: saved.append(fig))
+    plot_modalities(pd.DataFrame(rows, columns=columns), tmp_path / "x.png")
+    dots = saved[0].axes[0].collections
+    assert sum(len(d.get_offsets()) == len(genes) for d in dots) == 3

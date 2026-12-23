@@ -142,6 +142,70 @@ def plot_comparison(
     fig.savefig(path, dpi=200)
 
 
+def plot_modalities(results: pd.DataFrame, path: Path) -> None:
+    """Every gene for each model input, and the effect of measuring fewer genes."""
+    full = results[results["panel"] == 0]
+    by_gene = full.groupby(["features", "gene"], sort=False)["pearson"].mean()
+    names = list(full["features"].unique())
+    fig = Figure(figsize=(11, 4.4), layout="constrained")
+    left, right = fig.subplots(1, 2, width_ratios=[1.35, 1])
+
+    jitter = np.random.default_rng(0).uniform(-0.2, 0.2, full["gene"].nunique())
+    for row, name in enumerate(names):
+        values = by_gene[name]
+        left.scatter(values, row + jitter, s=14, color=RIDGE, alpha=0.45, linewidth=0)
+        left.vlines(values.mean(), row - 0.34, row + 0.34, color=INK, linewidth=2)
+        left.annotate(
+            f"{values.mean():.3f}",
+            (1.01, row),
+            xycoords=("axes fraction", "data"),
+            va="center",
+            fontsize=8.5,
+            color=INK,
+        )
+    left.set_yticks(range(len(names)), names)
+    left.invert_yaxis()
+    left.set_xlabel("Pearson r on log1p counts", fontsize=8.5, color=MUTED)
+    left.set_title(
+        "Each dot is one gene, averaged over four held-out patients.\n"
+        "Bar and number: mean of all genes.",
+        fontsize=8.5,
+        color=INK,
+        loc="left",
+    )
+
+    panels = results[results["panel"] > 0]
+    means = panels.groupby(["features", "panel", "seed"])["pearson"].mean()
+    spread = means.groupby(["features", "panel"]).agg(["min", "mean", "max"])
+    sizes = sorted(panels["panel"].unique())
+    x = np.arange(len(sizes))
+    for name, color in (("H&E + RNA", RIDGE), ("RNA", REFERENCE)):
+        y = spread.loc[name].loc[sizes]
+        right.vlines(x, y["min"], y["max"], color=color, linewidth=1.5)
+        right.plot(x, y["mean"], color=color, linewidth=2, marker="o", label=name)
+    image = by_gene["H&E"].mean()
+    right.axhline(image, color=MUTED, linewidth=1, linestyle="--", label="H&E alone")
+    right.set_xticks(x, sizes)
+    right.set_ylim(0, 0.8)
+    right.set_xlabel("Number of other genes measured", fontsize=8.5, color=MUTED)
+    right.set_ylabel("Mean Pearson r", fontsize=8.5, color=MUTED)
+    right.set_title(
+        "Small gene panels, chosen at random.\n"
+        f"Mean and range of {panels['seed'].nunique()} draws.",
+        fontsize=8.5,
+        color=INK,
+        loc="left",
+    )
+    right.legend(loc="lower right", frameon=False, fontsize=8.5, labelcolor=INK)
+    for ax, axis in ((left, "x"), (right, "y")):
+        ax.tick_params(length=0, labelsize=8.5, labelcolor=MUTED)
+        ax.spines[:].set_visible(False)
+        ax.grid(axis=axis, color=GRID, linewidth=0.6)
+        ax.set_axisbelow(True)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(path, dpi=200)
+
+
 def choose_map(results: pd.DataFrame) -> tuple[str, list[str]]:
     """Slide nearest the overall mean, and its best, median and worst genes.
 
@@ -258,6 +322,9 @@ def main() -> None:
     parser.add_argument(
         "--map", action="store_true", help="tissue map from the run in --results"
     )
+    parser.add_argument(
+        "--modalities", action="store_true", help="--results is from modalities.py"
+    )
     parser.add_argument("--root", type=Path, default=REPO / "data/raw/hest-bench/IDC")
     args = parser.parse_args()
     results = pd.read_csv(args.results)
@@ -266,6 +333,8 @@ def main() -> None:
         with np.load(args.results.parent / f"{slide_id}.npz") as spots:
             image, scale = load_tissue_image(args.root, slide_id)
             plot_tissue_map(slide_id, genes, spots, image, scale, args.out)
+    elif args.modalities:
+        plot_modalities(results, args.out)
     elif args.against:
         seeds = [pd.read_csv(path) for path in args.against]
         plot_comparison(results, seeds, args.names, args.out)
